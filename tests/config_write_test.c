@@ -91,6 +91,20 @@ int main(void) {
     config_ensure_file(path);
     check_file("existing file kept", path, "border = off\n");
 
+    // A symlink planted at the temporary name must not let the write reach its target.
+    char tmpname[600], victim[512];
+    snprintf(tmpname, sizeof tmpname, "%s.tmp.%d", path, (int)getpid());
+    snprintf(victim, sizeof victim, "%s/victim", dir);
+    f = fopen(victim, "w");
+    fputs("precious\n", f);
+    fclose(f);
+    if (symlink(victim, tmpname) != 0) { printf("FAIL could not plant the symlink\n"); failed++; }
+    if (config_write_key(path, "border", "on") != 0) { printf("FAIL write past a planted symlink\n"); failed++; }
+    check_file("victim untouched", victim, "precious\n");
+    check_file("config written", path, "border = on\n");
+    struct stat st;
+    if (lstat(tmpname, &st) == 0) { printf("FAIL temporary file or symlink left behind\n"); failed++; }
+
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);
     if (system(cmd)) failed++;
     puts(failed ? "FAILED" : "ok");

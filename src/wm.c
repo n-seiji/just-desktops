@@ -174,6 +174,7 @@ win_t *wm_focused(void) {
     win_t *w = NULL;
     // The system-wide query fails for some apps (Slack: kAXErrorCannotComplete); ask the frontmost app itself.
     if (AXUIElementCopyAttributeValue(sys, kAXFocusedApplicationAttribute, (CFTypeRef *)&app) != kAXErrorSuccess || !app) {
+        if (app) CFRelease(app); // a failed query can still hand back an element, and it is ours
         app_t *a = wm_find_app(apps_frontmost());
         if (!a) return NULL;
         app = (AXUIElementRef)CFRetain(a->el);
