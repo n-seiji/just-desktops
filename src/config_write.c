@@ -1,5 +1,6 @@
 #include "config_write.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,8 +104,22 @@ static int write_atomic(const char *path, const char *data) {
     char real[PATH_MAX], tmp[PATH_MAX + 32];
     if (!realpath(path, real)) snprintf(real, sizeof real, "%s", path);
     snprintf(tmp, sizeof tmp, "%s.tmp.%d", real, (int)getpid());
-    FILE *f = fopen(tmp, "w");
-    if (!f) return -1;
+    // O_EXCL | O_NOFOLLOW: a symlink planted at the temporary name is never followed and its target never truncated.
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0 && errno == EEXIST) {
+        // unlink removes a planted link, never its target; a stale file of a crashed run with this pid is harmless.
+        unlink(tmp);
+        fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    }
+    if (fd < 0) return -1;
+    FILE *f = fdopen(fd, "w");
+    if (!f) {
+        int e = errno;
+        close(fd);
+        unlink(tmp);
+        errno = e;
+        return -1;
+    }
     struct stat st;
     if (stat(real, &st) == 0) fchmod(fileno(f), st.st_mode & 0777);
     bool ok = fputs(data, f) >= 0;
