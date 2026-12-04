@@ -3,7 +3,6 @@
 #include "apps.h"
 #include "config.h"
 #include "follow.h"
-#include "hist.h"
 #include "hotkey.h"
 #include "menubar.h"
 #include "shown.h"
@@ -23,20 +22,16 @@ static uint32_t last_focus[JD_MAX_WS + 1];
 static uint32_t stale; // parked window macOS still reports as focused
 static double settle_until; // until then, parked windows macOS activates on its own are not followed
 static double settle_start; // when the current quiet period began: extensions stop SETTLE_MAX_S after it
-static hist_t hist = {.at = -1};
-static double hold_until; // until then, only the window wm_history went to is recorded; 0 when recording
-static bool hold_switcher; // ⌥Tab is stepping through windows: they are not recorded
 static const char *trigger = "start"; // what led to the current wm_on_focus, for the log
 
 // After a desktop change macOS hands activation from one parked window's app to the next,
 // about a second apart; each one extends the quiet period (to SETTLE_MAX_S at most) in which a call for
 // another desktop is ignored.
-#define SETTLE_S 1.5
 #define SETTLE_MAX_S 3.0
 
 void wm_settle(void) {
     settle_start = CFAbsoluteTimeGetCurrent();
-    settle_until = settle_start + SETTLE_S;
+    settle_until = settle_start + WM_SETTLE_S;
 }
 
 // Closing, minimizing or quitting makes macOS focus some other window: not a call for its desktop.
@@ -169,16 +164,6 @@ static void recheck_after_settle(void) {
     });
 }
 
-// The focused window is on this desktop: remember it, and put it in the history unless a ⌥[ or ⌥Tab is under way.
-static void visit(uint32_t wid) {
-    if (hold_switcher) return;
-    bool target = hist.at >= 0 && wid == hist.wid[hist.at];
-    if (target || CFAbsoluteTimeGetCurrent() >= hold_until) {
-        hold_until = 0;
-        hist_visit(&hist, wid);
-    }
-}
-
 // A call for a parked window is acted on after FOLLOW_DELAY_S, not at once. macOS focuses the app's other
 // window about 0.7 s before it reports that the focused one was minimized (closing and quitting are likely
 // the same), so at the notice the cause is not yet known. Only the newest call runs: any later focus
@@ -234,7 +219,7 @@ static void follow_check_now(uint32_t wid, const char *why, bool user_call) {
         // wm_switch can track new windows and move wins: f is not used after it.
         last_focus[f->ws] = f->wid;
         log_focus(f, user_call ? "call" : "follow", f->ws);
-        visit(f->wid);
+        wm_history_visit(f->wid);
         wm_switch(f->ws);
         return;
     case FOLLOW_WAIT:
@@ -286,7 +271,7 @@ static void on_focus(bool recheck) {
         bool settling = t < settle_until;
         if (settling) {
             double cap = settle_start + SETTLE_MAX_S;
-            settle_until = t + SETTLE_S < cap ? t + SETTLE_S : cap;
+            settle_until = t + WM_SETTLE_S < cap ? t + WM_SETTLE_S : cap;
             recheck_after_settle();
         }
         // During the quiet period or at its recheck, input that calls a window up makes this a call, not macOS's doing.
@@ -311,7 +296,7 @@ static void on_focus(bool recheck) {
     if (w) {
         stale = 0;
         if (w->ws != WS_EVERY) last_focus[cur_ws] = w->wid;
-        visit(w->wid);
+        wm_history_visit(w->wid);
     }
     wm_ui_draw(w);
 }
@@ -480,44 +465,4 @@ void wm_focus_wid(uint32_t wid) {
     wm_refresh_menubar_later();
 }
 
-void wm_history_hold(void) { hold_switcher = true; }
-
-void wm_history_release(uint32_t wid) {
-    hold_switcher = false;
-    if (!wid) {
-        trigger = "hotkey";
-        wm_on_focus(); // no focus notice follows the release, so record the window it ended on
-        return;
-    }
-    // Asking macOS now may still name an earlier Tab's window, so record the one we focused. A late notice
-    // of an earlier window stays unrecorded until wid's own notice (or the settle time) ends the hold.
-    hist_visit(&hist, wid);
-    hold_until = CFAbsoluteTimeGetCurrent() + SETTLE_S;
-}
-
-static bool usable(uint32_t wid) {
-    win_t *w = wm_find_win(wid);
-    if (!w || w->minimized) return false;
-    return !(w->ws == WS_EVERY && apps_hidden(w->pid));
-}
-
-static unsigned history_gen;
-
-void wm_history(int dir) {
-    uint32_t wid = hist_step(&hist, dir, usable);
-    win_t *w = wm_find_win(wid);
-    if (!w) return;
-    trigger = "hotkey";
-    hold_until = CFAbsoluteTimeGetCurrent() + SETTLE_S;
-    // If focusing wid fails, a window clicked meanwhile must still be recorded once the hold ends.
-    unsigned gen = ++history_gen;
-    run_after(SETTLE_S + 0.02, ^{
-        if (gen == history_gen) wm_on_focus();
-    });
-    if (!wm_here(w)) {
-        last_focus[w->ws] = wid;
-        wm_switch(w->ws);
-    } else {
-        wm_focus_wid(wid);
-    }
-}
+void wm_remember_focus(int ws, uint32_t wid) { last_focus[ws] = wid; }

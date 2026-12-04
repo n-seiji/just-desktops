@@ -1,5 +1,5 @@
 #pragma once
-// What wm.c, wm_focus.c, wm_park.c, wm_ui.c and wm_list.c share. Other modules use wm.h.
+// What wm.c, wm_focus.c, wm_history.c, wm_park.c, wm_ui.c and wm_list.c share. Other modules use wm.h.
 #include "common.h"
 #include <dispatch/dispatch.h>
 
@@ -54,13 +54,21 @@ CGRect wm_park_display(void);
 // follows some tens of ms later. True when WindowServer cannot be asked.
 bool wm_in_place(double since);
 
-// wm_focus.c: switching, focus, the hold and the ws log
+// The first quiet period after a desktop change, in which a call for another desktop is ignored (wm_focus.c
+// extends it); wm_history.c holds the history for as long after its own focus change.
+#define WM_SETTLE_S 1.5
+
+// wm_focus.c: switching, focus and the hold
 void wm_hold_drop(void); // the way out: let the screen go and cancel the polls waiting on the hold
+void wm_remember_focus(int ws, uint32_t wid); // wid is the window last used on desktop ws
 void wm_log_ws(const win_t *w, int old, const char *reason); // os_log a desktop change (old -1: first tracked)
 void wm_log_recover(const win_t *w); // os_log a window found parked by a previous run
 void wm_log_rescan(int n); // os_log the look after an unlock, with the number of windows it added
 void wm_log_repark(int n); // os_log n parked windows sent to the new corner
 void wm_log_reshow(const win_t *w, CGPoint want, CGPoint got); // os_log an unparked window that was not where it was sent
+
+// wm_history.c: the focus history
+void wm_history_visit(uint32_t wid); // the focused window is on this desktop: record it unless a ⌥[ or ⌥Tab is under way
 
 // wm_ui.c: the focus ring and the menu bar
 void wm_ui_draw(win_t *w); // the ring and the menu bar for w, the window the caller knows has the focus
