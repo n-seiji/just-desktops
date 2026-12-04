@@ -5,10 +5,7 @@
 #include "follow.h"
 #include "hotkey.h"
 #include "menubar.h"
-#include "shown.h"
 #include "skylight.h"
-#include <os/log.h>
-#include <stdio.h>
 
 // Switching and focus. A window of an inactive desktop is parked (see wm_park.c); a desktop switch parks one
 // set and unparks another with
@@ -22,7 +19,6 @@ static uint32_t last_focus[JD_MAX_WS + 1];
 static uint32_t stale; // parked window macOS still reports as focused
 static double settle_until; // until then, parked windows macOS activates on its own are not followed
 static double settle_start; // when the current quiet period began: extensions stop SETTLE_MAX_S after it
-static const char *trigger = "start"; // what led to the current wm_on_focus, for the log
 
 // After a desktop change macOS hands activation from one parked window's app to the next,
 // about a second apart; each one extends the quiet period (to SETTLE_MAX_S at most) in which a call for
@@ -33,6 +29,10 @@ void wm_settle(void) {
     settle_start = CFAbsoluteTimeGetCurrent();
     settle_until = settle_start + WM_SETTLE_S;
 }
+
+bool wm_settling(void) { return CFAbsoluteTimeGetCurrent() < settle_until; }
+
+bool wm_is_stale(uint32_t wid) { return wid == stale; }
 
 // Closing, minimizing or quitting makes macOS focus some other window: not a call for its desktop.
 void wm_settle_pid(pid_t pid) {
@@ -71,82 +71,6 @@ static win_t *focus_in_current(bool *took) {
     return t;
 }
 
-// ---- log ----
-
-// `log show --predicate 'subsystem == "dev.n-seiji.just-desktops"'`; app names and reasons are public,
-// window titles never appear.
-static void app_name(pid_t pid, char *buf, size_t cap) {
-    CFStringRef s = apps_name(pid);
-    if (!s || !CFStringGetCString(s, buf, cap, kCFStringEncodingUTF8)) snprintf(buf, cap, "?");
-    if (s) CFRelease(s);
-}
-
-static os_log_t ws_log(void) {
-    static os_log_t l;
-    if (!l) l = os_log_create("dev.n-seiji.just-desktops", "ws");
-    return l;
-}
-
-// What a line says about w besides its desktop: its app, other windows of that app here, ms since input.
-static void log_context(const win_t *w, char *app, size_t cap, int *here, long long *idle) {
-    app_name(w->pid, app, cap);
-    *here = 0;
-    for (int i = 0; i < nwins; i++)
-        if (&wins[i] != w && wins[i].pid == w->pid && wm_here(&wins[i])) (*here)++;
-    double idle_s = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType);
-    *idle = (long long)((idle_s < 1e9 ? idle_s : 1e9) * 1000);
-}
-
-void wm_log_ws(const win_t *w, int old, const char *reason) {
-    char app[128];
-    int here;
-    long long idle;
-    log_context(w, app, sizeof app, &here, &idle);
-    os_log(ws_log(), "wid=%u app=%{public}s ws=%d->%d reason=%{public}s trigger=%{public}s cur=%d settling=%d stale=%d same_app_here=%d idle_ms=%lld",
-           w->wid, app, old, w->ws, reason, trigger, cur_ws, CFAbsoluteTimeGetCurrent() < settle_until, w->wid == stale, here, idle);
-}
-
-void wm_log_recover(const win_t *w) {
-    char app[128];
-    app_name(w->pid, app, sizeof app);
-    os_log(ws_log(), "wid=%u app=%{public}s found parked by a previous run", w->wid, app);
-}
-
-void wm_log_rescan(int n) { os_log(ws_log(), "reason=rescan trigger=unlock n=%d", n); }
-
-void wm_log_repark(int n) { os_log(ws_log(), "reason=repark n=%d", n); }
-
-// A parked window that was focused: the desktop it belongs to is unchanged, cur goes from cur_ws to `to`
-// (a refocus stays on cur_ws and prints it once).
-static void log_focus(const win_t *w, const char *reason, int to) {
-    char app[128];
-    int here;
-    long long idle;
-    log_context(w, app, sizeof app, &here, &idle);
-    bool settling = CFAbsoluteTimeGetCurrent() < settle_until;
-    char cur[24];
-    if (to == cur_ws) snprintf(cur, sizeof cur, "%d", cur_ws);
-    else snprintf(cur, sizeof cur, "%d->%d", cur_ws, to);
-    os_log(ws_log(), "wid=%u app=%{public}s ws=%d reason=%{public}s trigger=%{public}s cur=%{public}s settling=%d stale=%d same_app_here=%d idle_ms=%lld",
-           w->wid, app, w->ws, reason, trigger, cur, settling, w->wid == stale, here, idle);
-}
-
-void wm_log_reshow(const win_t *w, CGPoint want, CGPoint got) {
-    char app[128];
-    app_name(w->pid, app, sizeof app);
-    // parked=1: still in the corner, so the first move had not been applied; 0: it was put somewhere else.
-    os_log(ws_log(), "wid=%u app=%{public}s reason=reshow want=%d,%d found=%d,%d parked=%d", w->wid, app,
-           (int)want.x, (int)want.y, (int)got.x, (int)got.y, shown_is_parked(got, wm_park_display()));
-}
-
-void wm_set_trigger(const char *what) { trigger = what; }
-
-static void log_hide(pid_t pid) {
-    char app[128];
-    app_name(pid, app, sizeof app);
-    os_log(ws_log(), "app=%{public}s reason=hide trigger=%{public}s cur=%d", app, trigger, cur_ws);
-}
-
 // ---- focus and desktop changes ----
 
 // While settling, a parked window that takes focus is left alone, so nothing would look at it again once the
@@ -159,7 +83,7 @@ static void recheck_after_settle(void) {
     double wait = settle_until - CFAbsoluteTimeGetCurrent() + 0.02;
     run_after(wait > 0 ? wait : 0, ^{
         if (gen != recheck_gen) return;
-        trigger = "recheck";
+        wm_set_trigger("recheck");
         on_focus(true);
     });
 }
@@ -208,24 +132,24 @@ static void follow_check_now(uint32_t wid, const char *why, bool user_call) {
     switch (follow_check(still, here, settling, still && !here && !settling && cur_window_left(), user_call)) {
     case FOLLOW_LEFT:
         // The user left this desktop's window: not a call. Let the focus return here, or stay if it is empty.
-        trigger = why;
-        log_focus(f, "left", cur_ws);
+        wm_set_trigger(why);
+        wm_log_focus(f, "left", cur_ws);
         last_focus[cur_ws] = 0;
         wm_settle();
         recheck_after_settle();
         return;
     case FOLLOW_SWITCH:
-        trigger = why;
+        wm_set_trigger(why);
         // wm_switch can track new windows and move wins: f is not used after it.
         last_focus[f->ws] = f->wid;
-        log_focus(f, user_call ? "call" : "follow", f->ws);
+        wm_log_focus(f, user_call ? "call" : "follow", f->ws);
         wm_history_visit(f->wid);
         wm_switch(f->ws);
         return;
     case FOLLOW_WAIT:
         // A close, minimize or quit noticed meanwhile started a quiet period: the focus comes back here after it.
-        trigger = why;
-        log_focus(f, "dropped", cur_ws);
+        wm_set_trigger(why);
+        wm_log_focus(f, "dropped", cur_ws);
         recheck_after_settle();
         return;
     default:
@@ -238,7 +162,7 @@ static void follow_check_now(uint32_t wid, const char *why, bool user_call) {
 // before, the focus may be macOS's doing (an app quit or closed a window while Mission Control was up): it waits.
 static void follow_later(uint32_t wid, bool user_call) {
     unsigned gen = ++follow_gen;
-    const char *why = trigger;
+    const char *why = wm_trigger();
     double now = CFAbsoluteTimeGetCurrent();
     if (follow_at_once(hotkey_last_click(), now, wm_mission_control_up())) {
         follow_check_now(wid, why, user_call);
@@ -278,7 +202,7 @@ static void on_focus(bool recheck) {
         bool user_call = (settling || recheck) && called_by_user(t);
         switch (focus_act(settling, recheck, w->wid == stale, first_in(cur_ws) != NULL, user_call)) {
         case FOCUS_REFOCUS:
-            log_focus(w, "refocus", cur_ws);
+            wm_log_focus(w, "refocus", cur_ws);
             focus_in_current(NULL);
             return;
         case FOCUS_STALE:
@@ -286,7 +210,7 @@ static void on_focus(bool recheck) {
             last_focus[cur_ws] = 0; // nothing usable here: a later call must not be read as this desktop's window leaving
             return;
         case FOCUS_FOLLOW:
-            if (quick_call(t)) follow_check_now(w->wid, trigger, user_call);
+            if (quick_call(t)) follow_check_now(w->wid, wm_trigger(), user_call);
             else follow_later(w->wid, user_call);
             return;
         default:
@@ -317,7 +241,7 @@ static bool every_app(pid_t pid) {
 // focus macOS moves to after a hide falls in the quiet period.
 static void hide_every(void) {
     for (int i = 0; i < napps; i++)
-        if (every_app(apps[i].pid) && apps_hide(apps[i].pid)) log_hide(apps[i].pid);
+        if (every_app(apps[i].pid) && apps_hide(apps[i].pid)) wm_log_hide(apps[i].pid);
 }
 
 // t is the window focused after the change, or NULL.
@@ -424,10 +348,10 @@ void wm_switch(int ws) {
 void wm_dismiss_every(void) {
     pid_t pid = apps_frontmost();
     if (!every_app(pid)) return;
-    trigger = "hotkey";
+    wm_set_trigger("hotkey");
     bool took;
     win_t *t = focus_in_current(&took);
-    if (apps_hide(pid)) log_hide(pid);
+    if (apps_hide(pid)) wm_log_hide(pid);
     finish_change(t, took);
 }
 
@@ -435,7 +359,7 @@ void wm_move_focused(int ws) {
     if (ws < 1 || ws > config_workspaces()) return;
     win_t *w = wm_focused();
     if (!w || w->ws == ws || w->ws == WS_EVERY) return;
-    trigger = "hotkey";
+    wm_set_trigger("hotkey");
     int old = w->ws;
     w->ws = ws;
     wm_log_ws(w, old, "move");
