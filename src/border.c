@@ -57,6 +57,7 @@ static CGFloat window_radius(uint32_t wid) {
         CGFloat v;
         if (radii && CFArrayGetCount(radii) > 0 && CFNumberGetValue(CFArrayGetValueAtIndex(radii, 0), kCFNumberCGFloatType, &v))
             r = fmin(fmax(v, 0), 64);
+        if (radii) CFRelease(radii); // owned by the caller despite the "Get" in the name
     }
     if (it) CFRelease(it);
     if (query) CFRelease(query);

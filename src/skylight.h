@@ -32,5 +32,5 @@ extern void _CFMachPortSetOptions(CFMachPortRef port, int options);
 extern CFTypeRef SLSWindowQueryWindows(int cid, CFArrayRef windows, int count);
 extern CFTypeRef SLSWindowQueryResultCopyWindows(CFTypeRef query);
 extern bool SLSWindowIteratorAdvance(CFTypeRef iterator);
-// SLSWindowIteratorGetCornerRadii (four CFNumbers, in points) is looked up at run time: older macOS does not export it.
+// SLSWindowIteratorGetCornerRadii (four CFNumbers, in points; the caller owns the array and releases it) is looked up at run time: older macOS does not export it.
 typedef CFArrayRef (*corner_radii_fn)(CFTypeRef iterator);
