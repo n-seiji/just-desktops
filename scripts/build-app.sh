@@ -17,6 +17,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 clang $CFLAGS -arch arm64 -arch x86_64 src/*.m src/*.c \
   -o "$app/Contents/MacOS/just-desktops" $FRAMEWORKS
 cp assets/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp scripts/update.sh "$app/Contents/Resources/update.sh"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

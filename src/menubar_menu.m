@@ -11,6 +11,7 @@
 - (void)toggleLogin:(id)sender;
 - (void)openConfig:(id)sender;
 - (void)about:(id)sender;
+- (void)update:(id)sender;
 @end
 
 @implementation JDMenuActions
@@ -34,6 +35,10 @@
 - (void)about:(id)sender {
     (void)sender;
     app_open_about();
+}
+- (void)update:(id)sender {
+    (void)sender;
+    app_check_update();
 }
 @end
 
@@ -76,6 +81,7 @@ NSMenu *menubar_menu(menubar_mode_t mode) {
         add_item(m, @"Open Config File", @selector(openConfig:), NSControlStateValueOff, nil, nil);
         [m addItem:NSMenuItem.separatorItem];
         add_item(m, [NSString stringWithFormat:@"About just-desktops %s", JD_VERSION], @selector(about:), NSControlStateValueOff, nil, nil);
+        add_item(m, @"Get Latest Version\u2026", @selector(update:), NSControlStateValueOff, nil, nil);
     }
     add_item(m, @"Quit just-desktops", @selector(quit:), NSControlStateValueOff, nil, nil);
     return m;
