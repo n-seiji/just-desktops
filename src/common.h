@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define JD_VERSION "0.1.13"
+#define JD_VERSION "0.2.0"
 #define JD_BUNDLE_ID "dev.n-seiji.just-desktops"
 #define JD_TEAM_ID "N474BYSAKD" // the Developer ID team an update must be signed by; public, it is in every signed release
 #define JD_REPO_URL "https://github.com/n-seiji/just-desktops"
