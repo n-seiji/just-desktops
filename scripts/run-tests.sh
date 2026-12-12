@@ -30,3 +30,4 @@ run border_geom_test src/border_geom.c -framework ApplicationServices
 run glyph_test src/glyph.c
 run membership_test src/membership.c -framework ApplicationServices
 run follow_test src/follow.c
+run version_test src/version.c

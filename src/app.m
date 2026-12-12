@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <ServiceManagement/ServiceManagement.h>
 #include "app.h"
+#include "common.h"
 #include "config_write.h"
 #include <dlfcn.h>
 #include <spawn.h>
@@ -151,5 +152,5 @@ void app_toggle_login(void) {
 }
 
 void app_open_about(void) {
-    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"https://github.com/n-seiji/just-desktops"]];
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@JD_REPO_URL]];
 }

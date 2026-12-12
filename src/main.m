@@ -30,13 +30,13 @@ bool jd_app_mode(void) {
     if (app < 0) {
         CFBundleRef b = CFBundleGetMainBundle();
         CFStringRef id = b ? CFBundleGetIdentifier(b) : NULL;
-        app = (id && CFEqual(id, CFSTR("dev.n-seiji.just-desktops"))) || getenv("JD_APP_MODE") != NULL;
+        app = (id && CFEqual(id, CFSTR(JD_BUNDLE_ID))) || getenv("JD_APP_MODE") != NULL;
     }
     return app;
 }
 
 // A file in the per-user temp directory (mode 0700, unlike /tmp).
-static bool temp_path(const char *name, char *path, size_t cap) {
+bool jd_temp_path(const char *name, char *path, size_t cap) {
     char dir[PATH_MAX];
     size_t len = confstr(_CS_DARWIN_USER_TEMP_DIR, dir, sizeof dir);
     if (len < 2 || len > sizeof dir) return false;
@@ -50,7 +50,7 @@ static bool managing; // wm_init ran: there is a state worth saving
 // Reads the desktops the previous run saved, then deletes the file so a later crash cannot replay it.
 static void load_membership(void) {
     char path[PATH_MAX];
-    if (!temp_path(STATE_FILE, path, sizeof path)) return;
+    if (!jd_temp_path(STATE_FILE, path, sizeof path)) return;
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) return;
     struct stat st;
@@ -68,7 +68,7 @@ static void load_membership(void) {
 static void save_membership(void) {
     char path[PATH_MAX], tmp[PATH_MAX];
     char *text = wm_membership();
-    if (text && temp_path(STATE_FILE, path, sizeof path) && snprintf(tmp, sizeof tmp, "%s.%d", path, getpid()) < (int)sizeof tmp) {
+    if (text && jd_temp_path(STATE_FILE, path, sizeof path) && snprintf(tmp, sizeof tmp, "%s.%d", path, getpid()) < (int)sizeof tmp) {
         unlink(tmp);
         int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
         if (fd >= 0) {
@@ -113,6 +113,25 @@ void jd_quit(void) {
     exit(0);
 }
 
+// This program as the user started it: the .app when it runs from a bundle, else the executable.
+bool jd_app_path(char *path, size_t cap) {
+    uint32_t n = (uint32_t)cap;
+    if (_NSGetExecutablePath(path, &n) != 0) return false;
+    char *bundle = strstr(path, ".app/Contents/MacOS/");
+    if (bundle) bundle[4] = 0; // path is now the .app
+    return true;
+}
+
+// Runs sh with these arguments in a session of its own, so it outlives this process. 0 or an errno.
+static int spawn_sh_detached(char *const args[]) {
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+    int err = posix_spawn(NULL, "/bin/sh", NULL, &attr, args, environ);
+    posix_spawnattr_destroy(&attr);
+    return err;
+}
+
 // Windows come back on screen, then a helper starts this program again once this process is gone
 // and has released the lock, and this process exits. (exec in place is not an option: the new
 // image cannot reach LaunchServices, so it sees no running apps and draws an empty strip.) A bundle
@@ -120,19 +139,13 @@ void jd_quit(void) {
 void jd_restart(void) {
     leave();
     char path[PATH_MAX], pid[16];
-    uint32_t n = sizeof path;
-    if (_NSGetExecutablePath(path, &n) == 0) {
-        char *bundle = strstr(path, ".app/Contents/MacOS/");
-        if (bundle) bundle[4] = 0; // path is now the .app
+    if (jd_app_path(path, sizeof path)) {
         snprintf(pid, sizeof pid, "%d", getpid());
         char *args[] = {"sh", "-c",
                         "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; "
                         "if [ -d \"$2\" ]; then exec /usr/bin/open \"$2\"; else exec \"$2\"; fi",
                         "sh", pid, path, NULL};
-        posix_spawnattr_t attr;
-        posix_spawnattr_init(&attr);
-        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
-        int err = posix_spawn(NULL, "/bin/sh", NULL, &attr, args, environ);
+        int err = spawn_sh_detached(args);
         if (err == 0) exit(0);
         errno = err;
     }
@@ -140,12 +153,29 @@ void jd_restart(void) {
     exit(1);
 }
 
+// Starts the update script's swap step, which waits for this process to be gone, replaces the bundle
+// with new_app and opens it. The helper is started before leave(), not after, so a spawn failure
+// returns false while nothing has been put away yet; it only acts once this process has exited.
+bool jd_update(const char *script, const char *new_app) {
+    char app[PATH_MAX], pid[16];
+    if (!jd_app_path(app, sizeof app)) return false;
+    snprintf(pid, sizeof pid, "%d", getpid());
+    char *args[] = {"sh", (char *)script, "swap", (char *)new_app, app, pid, NULL};
+    int err = spawn_sh_detached(args);
+    if (err != 0) {
+        fprintf(stderr, "just-desktops: update failed: %s\n", strerror(err));
+        return false;
+    }
+    leave();
+    exit(0);
+}
+
 // Takes the single-instance lock in the per-user temp directory. Exits 0 when
 // another instance holds it: launchd's KeepAlive would respawn a nonzero exit forever. Any other
 // failure is a real error and exits 1. The descriptor stays open for the life of the process.
 static void acquire_lock(void) {
     char path[PATH_MAX];
-    if (!temp_path("just-desktops.lock", path, sizeof path)) {
+    if (!jd_temp_path("just-desktops.lock", path, sizeof path)) {
         fprintf(stderr, "just-desktops: cannot find the per-user temp directory: %s\n", strerror(errno));
         exit(1);
     }

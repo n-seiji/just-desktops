@@ -36,7 +36,9 @@ The bare binary's menu has only Quit. The app's menu has:
 - **Menu bar**: Windows strip or Icon only.
 - **Launch at Login**: a toggle (a login item registered through macOS). A check means on. If macOS wants approval, the item shows a dash and System Settings > General > Login Items opens.
 - **Open Config File**: creates `~/.config/just-desktops/config` from a commented template if it is missing, then opens it. Keys, modifier, pins and `no_preview` are edited there.
-- **About just-desktops** (opens the project page) and **Quit just-desktops**.
+- **About just-desktops** (opens the project page).
+- **Get Latest Version…**: looks for a newer release and offers to install it. [Updating](app.md#updating) says what it does.
+- **Quit just-desktops**.
 
 Choosing a setting rewrites only that key in the config file (the line is replaced or appended; other lines and comments stay; a symlinked config stays a symlink), then restarts the app. The restart puts parked windows back on the screen and saves which desktop each belongs to, then starts a new process that puts them back on those desktops. Quitting and launching again within a minute does the same. Choosing Square asks for Screen Recording after the restart if it is not granted.
 
