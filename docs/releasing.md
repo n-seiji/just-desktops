@@ -114,4 +114,5 @@ The workflow runs the same checks and fails if the app is not accepted as notari
 - The CLI binaries are signed and notarized but cannot carry a ticket, so Gatekeeper checks them online on first run.
 - If the membership lapses, releases that are already notarized keep working. You cannot sign or notarize new ones.
 - The designated requirement of a Developer ID app is based on the Team ID and bundle identifier, not the code hash. Accessibility and Screen Recording grants therefore persist across updates.
+- The updater (`docs/app.md#updating`) downloads `just-desktops-X.Y.Z.app.zip` from the release and accepts only a signature of `JD_TEAM_ID` (`src/common.h`). Renaming the asset or signing with another team breaks updating from the menu until the app itself is updated by hand.
 - To notarize by hand: `ASC_KEY_ID=... ASC_ISSUER_ID=... ASC_KEY_P8=path/to/AuthKey.p8 scripts/notarize.sh dist/just-desktops-X.Y.Z.app.zip`.
