@@ -126,7 +126,7 @@ bool hotkey_init(void) {
                            CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventFlagsChanged), on_key, NULL);
     if (!tap) return false;
     CFRunLoopSourceRef src = CFMachPortCreateRunLoopSource(NULL, tap, 0);
-    CFRunLoopAddSource(CFRunLoopGetMain(), src, kCFRunLoopDefaultMode);
+    CFRunLoopAddSource(CFRunLoopGetMain(), src, kCFRunLoopCommonModes); // also while a dialog or a menu bar menu is open
     CFRelease(src);
     CGEventTapEnable(tap, true);
     add_click_tap();

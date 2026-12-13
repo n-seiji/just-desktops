@@ -58,7 +58,7 @@ static int win_index(AXUIElementRef el) {
 
 // Stops listening to an app's observer and releases it with the app's element.
 static void drop_observer(AXObserverRef obs, AXUIElementRef el) {
-    CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), kCFRunLoopDefaultMode);
+    CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), kCFRunLoopCommonModes);
     CFRelease(obs);
     CFRelease(el);
 }
@@ -225,7 +225,7 @@ static void add_app(pid_t pid, int assign, bool nopreview, int attempt) {
     }
     AXObserverAddNotification(obs, el, kAXFocusedWindowChangedNotification, ctx);
     AXObserverAddNotification(obs, el, kAXMainWindowChangedNotification, ctx);
-    CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), kCFRunLoopDefaultMode);
+    CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), kCFRunLoopCommonModes);
 
     if (napps == capapps) {
         int cap = capapps ? capapps * 2 : 32;

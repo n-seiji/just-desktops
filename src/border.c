@@ -86,7 +86,7 @@ void border_init(void) {
             _CFMachPortSetOptions(cf_port, 0x40);
             CFRunLoopSourceRef src = CFMachPortCreateRunLoopSource(NULL, cf_port, 0);
             if (src) {
-                CFRunLoopAddSource(CFRunLoopGetMain(), src, kCFRunLoopDefaultMode);
+                CFRunLoopAddSource(CFRunLoopGetMain(), src, kCFRunLoopCommonModes);
                 CFRelease(src);
             }
             CFRelease(cf_port);
