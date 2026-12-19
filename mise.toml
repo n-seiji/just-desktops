@@ -1,5 +1,5 @@
 [env]
-CFLAGS = "-std=gnu11 -O2 -Wall -Wextra -Wshadow -Wformat=2 -Wstrict-prototypes -Wmissing-prototypes -mmacosx-version-min=13.0 -fobjc-arc"
+CFLAGS = "-std=gnu11 -O2 -Wall -Wextra -Wshadow -Wformat=2 -Wstrict-prototypes -Wmissing-prototypes -mmacosx-version-min=13.0 -fobjc-arc {{ get_env(name='EXTRA_CFLAGS', default='') }}"
 FRAMEWORKS = "-framework ApplicationServices -framework AppKit -framework CoreText -framework QuartzCore -F/System/Library/PrivateFrameworks -framework SkyLight -weak_framework ScreenCaptureKit"
 
 [tasks.build]
@@ -19,6 +19,18 @@ run = "scripts/run-tests.sh"
 [tasks.test-san]
 description = "Run unit tests under AddressSanitizer and UndefinedBehaviorSanitizer (SANITIZERS=undefined to drop one)"
 run = "SAN=\"-fsanitize=${SANITIZERS:-address,undefined} -fno-sanitize-recover=all -fno-omit-frame-pointer\" scripts/run-tests.sh"
+
+[tasks.check]
+description = "The gate CI and local runs share: build, test, test-san, --version, app, all with -Werror"
+env = { EXTRA_CFLAGS = "-Werror" }
+run = [
+  "rm -f bin/just-desktops",
+  "mise run build",
+  "mise run test",
+  "mise run test-san",
+  "./bin/just-desktops --version",
+  "mise run app",
+]
 
 [tasks.run]
 description = "Build and run in the foreground"

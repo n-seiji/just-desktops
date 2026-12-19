@@ -31,3 +31,7 @@ run glyph_test src/glyph.c
 run membership_test src/membership.c -framework ApplicationServices
 run follow_test src/follow.c
 run version_test src/version.c
+
+for f in tests/*_test.c; do
+  grep -q "run $(basename "$f" .c) " scripts/run-tests.sh || { echo "$f is not listed in scripts/run-tests.sh" >&2; exit 1; }
+done

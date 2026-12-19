@@ -10,12 +10,10 @@ The unit tests cover only the pure modules. Everything in `wm*.c`, `switcher*.c`
 ## Gate
 
 ```sh
-.claude/skills/verify-just-desktops/gate.sh
+mise run check
 ```
 
-It runs what CI runs (`build`, `test`, `test-san`, `--version`, `app`) and counts compiler warnings, because the build has no `-Werror`. A pass prints `build=0 test=0 san=0 version=0 app=0 warnings=0 <version>` and exits 0. Run it before and after a change and compare the lines. Logs are in `$TMPDIR/jd-gate`.
-
-Scripts need `CFLAGS` from `mise.toml`, so always go through `mise run <task>`. A new test needs its own `run <name> src/<file>.c` line in `scripts/run-tests.sh`. Nothing discovers tests.
+It is the same task CI runs, with `-Werror`. Run it before and after a change. Scripts need `CFLAGS` from `mise.toml`, so always go through `mise run <task>`.
 
 ## Launch
 
