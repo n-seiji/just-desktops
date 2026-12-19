@@ -3,8 +3,8 @@
 A macOS desktop switcher in C and Objective-C, one process, no dependencies. `docs/architecture.md` maps the code.
 
 - Run everything through `mise run <task>` (`build`, `test`, `test-san`, `app`). The scripts need `CFLAGS` from `mise.toml`.
-- Before and after a change under `src/`, run `.claude/skills/verify-just-desktops/gate.sh`. A pass is `build=0 test=0 san=0 version=0 app=0 warnings=0`.
-- Unit tests cover only the pure modules listed in `docs/architecture.md`. To change logic in an OS-coupled file, first move it into a pure module with a test. A new test needs a `run` line in `scripts/run-tests.sh`.
+- Before and after a change under `src/`, run `mise run check`: the same gate as CI.
+- Unit tests cover only the pure modules listed in `docs/architecture.md`. To change logic in an OS-coupled file, first move it into a pure module with a test.
 - A change you can see on screen is proved by driving the app: use the `verify-just-desktops` skill.
 - Idle memory is the product. Read "Memory rules" in `docs/architecture.md` before adding a window, a timer or an AppKit call.
 - `README.md` and `README.ja.md` are a pair. Change both together.
