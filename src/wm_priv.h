@@ -1,6 +1,7 @@
 #pragma once
 // What wm.c, wm_focus.c, wm_history.c, wm_log.c, wm_park.c, wm_ui.c and wm_list.c share. Other modules use wm.h.
 #include "common.h"
+#include "shown.h"
 #include <dispatch/dispatch.h>
 
 // The comment on each field says who writes it after wm.c's track sets it up (grep it before adding a writer).
@@ -9,9 +10,13 @@ typedef struct {
     pid_t pid; // set by track only
     uint32_t wid; // set by track only
     int ws; // set by track; wm_move_focused (wm_focus.c) changes it
-    CGPoint saved; // wm_hide (wm_park.c) and track
-    bool has_saved; // saved holds a place to return to; wm_hide and track
-    bool hidden; // wm_hide and wm_show (wm_park.c), and track for a window found in the corner
+    CGPoint saved;
+    CGRect home;
+    CGDirectDisplayID display;
+    CGSize size;
+    park_t park;
+    bool auto_minimized;
+    bool hidden;
     double shown_at; // when wm_show last unparked it; wm_show only
     double parked_at; // when wm_hide last moved it to the corner; wm_hide only
     bool was_listed; // WindowServer listed it the last time we looked; menubar_order in wm_list.c, through shown_grace
@@ -46,8 +51,7 @@ win_t *wm_focused(void); // the window macOS reports as focused, tracked now if 
 // wm_park.c: moving windows to the corner and back
 void wm_hide(win_t *w);
 AXError wm_show(win_t *w); // moves it back to its place; the error of the move
-// The display windows are parked at the corner of (see shown_park_display); the main display if none is listed.
-CGRect wm_park_display(void);
+void wm_recover(win_t *w);
 
 // Whether WindowServer has every window moved at or after `since` where it was sent: the unparked ones out
 // of the corner, the parked ones in it. Accessibility reports a move as done at once; the window itself
