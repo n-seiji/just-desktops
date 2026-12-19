@@ -2,11 +2,37 @@
 #include "wm_priv.h"
 #include "apps.h"
 #include "ax.h"
-#include "shown.h"
+#include <os/log.h>
 #include <stdlib.h>
 
-// Parking: a window of an inactive desktop is moved to the bottom-right corner of the display furthest right
-// (see shown_park_display), and back to its place when its desktop is shown. wm_focus.c decides when.
+#define MAX_DISPLAYS 8
+typedef struct {
+    CGDirectDisplayID ids[MAX_DISPLAYS];
+    CGRect bounds[MAX_DISPLAYS];
+    uint32_t n;
+} layout_t;
+
+// Include sleeping displays so waking one cannot expose a parked window.
+static layout_t layout(void) {
+    layout_t d = {0};
+    if (CGGetOnlineDisplayList(MAX_DISPLAYS, d.ids, &d.n) != kCGErrorSuccess || !d.n) {
+        d.ids[0] = CGMainDisplayID();
+        d.n = 1;
+    }
+    for (uint32_t i = 0; i < d.n; i++) d.bounds[i] = CGDisplayBounds(d.ids[i]);
+    return d;
+}
+
+static uint32_t home_index(const win_t *w, const layout_t *d) {
+    for (uint32_t i = 0; i < d->n; i++)
+        if (d->ids[i] == w->display) return i;
+    return 0;
+}
+
+static bool frame_of(const win_t *w, CGRect *r) {
+    return ax_value(w->el, kAXPositionAttribute, kAXValueTypeCGPoint, &r->origin) &&
+           ax_value(w->el, kAXSizeAttribute, kAXValueTypeCGSize, &r->size) && !CGRectIsEmpty(*r);
+}
 
 static bool shutting_down; // wm_restore_all is running: no Accessibility call may wait long
 
@@ -23,18 +49,72 @@ static AXError move(win_t *w, CGPoint p) {
     return err;
 }
 
-// A window already in the corner is not moved again, and never becomes its own place to return to.
-void wm_hide(win_t *w) {
-    if (w->hidden) return;
-    CGPoint p;
-    if (!ax_value(w->el, kAXPositionAttribute, kAXValueTypeCGPoint, &p)) return;
-    CGRect b = wm_park_display();
-    w->saved = shown_return_point(p, b, CGDisplayBounds(CGMainDisplayID()), w->has_saved, w->saved, CFAbsoluteTimeGetCurrent() - w->shown_at);
-    w->has_saved = true;
-    if (!shown_is_parked(p, b)) {
-        if (move(w, shown_park_point(b)) == kAXErrorSuccess) w->parked_at = CFAbsoluteTimeGetCurrent();
+void wm_recover(win_t *w) {
+    CGRect r;
+    if (!frame_of(w, &r)) return;
+    layout_t d = layout();
+    for (uint32_t i = 0; i < d.n; i++) {
+        park_t park;
+        if (!shown_park_point(d.bounds, d.n, i, r.size, &park) || !shown_is_parked(r.origin, park)) continue;
+        w->display = d.ids[i];
+        w->home = d.bounds[i];
+        w->saved = shown_safe_point(w->home);
+        w->size = r.size;
+        w->park = park;
+        w->hidden = true;
+        if (wm_here(w)) wm_show(w);
+        wm_log_recover(w);
+        return;
     }
-    w->hidden = true;
+}
+
+static AXError park_window(win_t *w, const layout_t *d, uint32_t i) {
+    AXError err;
+    if (shown_park_point(d->bounds, d->n, i, w->size, &w->park)) {
+        err = move(w, w->park.point);
+        if (err == kAXErrorSuccess) w->parked_at = CFAbsoluteTimeGetCurrent();
+    } else {
+        // A display surrounded by others has no safe corner. Never undo a user's minimization.
+        w->park = (park_t){0};
+        CFTypeRef value = NULL;
+        err = AXUIElementCopyAttributeValue(w->el, kAXMinimizedAttribute, &value);
+        if (err != kAXErrorSuccess || !value || CFGetTypeID(value) != CFBooleanGetTypeID()) {
+            if (value) CFRelease(value);
+            os_log_error(OS_LOG_DEFAULT, "Cannot read minimized state of window %u: %d", w->wid, err);
+            return err == kAXErrorSuccess ? kAXErrorFailure : err;
+        }
+        w->minimized = CFBooleanGetValue(value);
+        CFRelease(value);
+        if (w->minimized) return kAXErrorSuccess;
+        err = AXUIElementSetAttributeValue(w->el, kAXMinimizedAttribute, kCFBooleanTrue);
+        if (err == kAXErrorSuccess) {
+            w->auto_minimized = true;
+            w->minimized = true;
+        }
+    }
+    if (err != kAXErrorSuccess) os_log_error(OS_LOG_DEFAULT, "Cannot hide window %u: %d", w->wid, err);
+    return err;
+}
+
+void wm_hide(win_t *w) {
+    CGRect r;
+    if (w->hidden || !frame_of(w, &r)) return;
+    layout_t d = layout();
+    double elapsed = CFAbsoluteTimeGetCurrent() - w->shown_at;
+    bool parked = w->display && shown_is_parked(r.origin, w->park);
+    CGPoint saved = shown_return_point(r.origin, parked, w->home, w->display != 0, w->saved, elapsed);
+    uint32_t i = shown_owner((CGRect){saved, r.size}, d.bounds, d.n);
+    w->display = d.ids[i];
+    w->home = d.bounds[i];
+    w->saved = saved;
+    w->size = r.size;
+    if (parked) {
+        w->hidden = true;
+        return;
+    }
+    AXError err = park_window(w, &d, i);
+    // A timed-out app can still apply the move after the switch.
+    w->hidden = err == kAXErrorSuccess || (err == kAXErrorCannotComplete && w->park.side != PARK_NONE);
 }
 
 // macOS and apps adjust a position they are asked for (the park point ends up 41pt higher, or more), and may not
@@ -52,22 +132,25 @@ static void recheck_position(win_t *w) {
 // then be parked again. One that stayed in the corner keeps its place the next time it is parked (wm_hide).
 AXError wm_show(win_t *w) {
     if (!w->hidden) return kAXErrorSuccess;
+    layout_t d = layout();
+    uint32_t i = home_index(w, &d);
+    w->saved = shown_restore_point(w->saved, w->home, d.bounds[i], w->size);
+    w->display = d.ids[i];
+    w->home = d.bounds[i];
+    if (w->auto_minimized) {
+        AXError restore = AXUIElementSetAttributeValue(w->el, kAXMinimizedAttribute, kCFBooleanFalse);
+        if (restore != kAXErrorSuccess) {
+            os_log_error(OS_LOG_DEFAULT, "Cannot restore window %u: %d", w->wid, restore);
+            return restore;
+        }
+        w->auto_minimized = false;
+        w->minimized = false;
+    }
     AXError err = move(w, w->saved);
     if (err == kAXErrorSuccess) recheck_position(w);
     w->hidden = false;
     w->shown_at = CFAbsoluteTimeGetCurrent();
     return err;
-}
-
-// The online displays, not the active ones: a display that is asleep is still where it was, and a window
-// parked at a corner it touches would be in view when it wakes.
-CGRect wm_park_display(void) {
-    CGDirectDisplayID ds[8];
-    CGRect r[8];
-    uint32_t n = 0;
-    CGGetOnlineDisplayList(8, ds, &n);
-    for (uint32_t k = 0; k < n; k++) r[k] = CGDisplayBounds(ds[k]);
-    return n ? shown_park_display(r, n) : CGDisplayBounds(CGMainDisplayID());
 }
 
 bool wm_in_place(double since) {
@@ -86,7 +169,6 @@ bool wm_in_place(double since) {
     CFArrayRef info = want ? CGWindowListCreateDescriptionFromArray(want) : NULL;
     if (want) CFRelease(want);
     if (!info) return true;
-    CGRect park = wm_park_display();
     bool ok = true;
     for (CFIndex i = 0; ok && i < CFArrayGetCount(info); i++) {
         CFDictionaryRef d = CFArrayGetValueAtIndex(info, i);
@@ -96,7 +178,7 @@ bool wm_in_place(double since) {
         int64_t id = 0;
         if (!num || !b || !CFNumberGetValue(num, kCFNumberSInt64Type, &id) || !CGRectMakeWithDictionaryRepresentation(b, &r)) continue;
         const win_t *w = wm_find_win((uint32_t)id);
-        if (w) ok = shown_is_parked(r.origin, park) == w->hidden;
+        if (w) ok = shown_is_parked(r.origin, w->park) == w->hidden;
     }
     CFRelease(info);
     return ok;
@@ -114,15 +196,22 @@ static void skip_rest_of_app(bool *hung, int i) {
 // left alone, and an app that timed out is not asked again: each call can block for a second.
 void wm_displays_changed(void) {
     if (shutting_down) return;
-    CGRect d = wm_park_display();
+    layout_t d = layout();
     int n = 0;
     bool *hung = calloc(nwins + 1, 1);
     for (int i = 0; i < nwins; i++) {
         win_t *w = &wins[i];
         CGPoint p;
         if (!w->hidden || (hung && hung[i])) continue;
-        if (ax_value(w->el, kAXPositionAttribute, kAXValueTypeCGPoint, &p) && shown_is_parked(p, d)) continue;
-        AXError err = move(w, shown_park_point(d));
+        if (w->auto_minimized) continue;
+        uint32_t index = home_index(w, &d);
+        park_t target;
+        if (shown_park_point(d.bounds, d.n, index, w->size, &target) &&
+            ax_value(w->el, kAXPositionAttribute, kAXValueTypeCGPoint, &p) && shown_is_parked(p, target)) {
+            w->park = target;
+            continue;
+        }
+        AXError err = park_window(w, &d, index);
         if (err == kAXErrorSuccess) n++;
         if (err == kAXErrorCannotComplete && hung) skip_rest_of_app(hung, i);
     }

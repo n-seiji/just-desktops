@@ -186,7 +186,7 @@ Xcode Command Line Tools と [mise](https://mise.jdx.dev) が必要です。`mis
 
 - 複数ディスプレイでの動作確認は十分ではありません。ウィンドウの退避先と、ディスプレイ間でのデスクトップの共有については、[Workspaces](docs/workspaces.md#desktops-and-keys)（英語）を見てください。
 - SkyLight は Apple の非公開 API です。macOS の更新で、枠が動かなくなることがあります。
-- クラッシュしたときは、退避したウィンドウが右下の隅に残ります。次に起動すると戻ります（[Workspaces](docs/workspaces.md#desktops-and-keys)、英語）。
+- クラッシュしたときは、画面の隅に退避したウィンドウは次の起動時に戻ります。最小化したウィンドウはそのまま残ります（[Workspaces](docs/workspaces.md#desktops-and-keys)、英語）。
 - 設定できるキーは、デスクトップのキーと基本の修飾キーだけです。
 
 ## ライセンス

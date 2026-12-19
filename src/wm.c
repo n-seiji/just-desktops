@@ -5,16 +5,11 @@
 #include "config.h"
 #include "membership.h"
 #include "menubar.h"
-#include "shown.h"
 #include "skylight.h"
 #include <dispatch/dispatch.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
-// The apps and windows the manager knows, kept in step with Accessibility notifications. Workspaces
-// are emulated like AeroSpace does: windows of inactive workspaces are parked at the bottom-right
-// corner of the display furthest right, so macOS Spaces / SIP are never touched (see wm_park.c).
 
 win_t *wins;
 int nwins;
@@ -140,25 +135,7 @@ static win_t *track(app_t *a, AXUIElementRef el) {
                  .ws = memb_pick(a->assign, back, cur_ws), .minimized = ax_bool(el, kAXMinimizedAttribute)};
     wm_log_ws(w, -1, a->assign == 0 && back ? "restore-file" : "track");
 
-    // A window left in the corner by a previous crash: bring it back.
-    CGPoint p;
-    CGRect m = CGDisplayBounds(CGMainDisplayID());
-    // The main display's corner too: where a run before a display was plugged in, or an older version, parked.
-    CGRect park = wm_park_display();
-    if (ax_value(el, kAXPositionAttribute, kAXValueTypeCGPoint, &p) && (shown_is_parked(p, park) || shown_is_parked(p, m))) {
-        CGPoint safe = shown_safe_point(m);
-        // Only a window shown here is moved out. One of another desktop stays in the corner, parked, and
-        // returns to the safe point when its desktop is shown.
-        if (wm_here(w)) {
-            ax_set_position(el, safe);
-        } else {
-            if (!shown_is_parked(p, park)) ax_set_position(el, shown_park_point(park));
-            w->saved = safe;
-            w->has_saved = true;
-            w->hidden = true;
-        }
-        wm_log_recover(w);
-    }
+    wm_recover(w);
 
     void *ctx = (void *)(intptr_t)a->pid;
     AXObserverAddNotification(a->obs, el, kAXUIElementDestroyedNotification, ctx);

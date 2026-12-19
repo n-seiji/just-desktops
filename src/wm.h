@@ -1,5 +1,5 @@
 #pragma once
-// Desktops emulated by parking the windows of inactive desktops at the bottom-right corner of the display furthest right.
+// Desktops emulated by parking the windows of inactive desktops on their own displays.
 #include "common.h"
 
 void wm_init(void);

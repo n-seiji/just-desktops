@@ -72,7 +72,7 @@ void wm_log_reshow(const win_t *w, CGPoint want, CGPoint got) {
     app_name(w->pid, app, sizeof app);
     // parked=1: still in the corner, so the first move had not been applied; 0: it was put somewhere else.
     os_log(ws_log(), "wid=%u app=%{public}s reason=reshow want=%d,%d found=%d,%d parked=%d", w->wid, app,
-           (int)want.x, (int)want.y, (int)got.x, (int)got.y, shown_is_parked(got, wm_park_display()));
+           (int)want.x, (int)want.y, (int)got.x, (int)got.y, shown_is_parked(got, w->park));
 }
 
 void wm_set_trigger(const char *what) { trigger = what; }
