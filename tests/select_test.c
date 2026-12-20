@@ -73,6 +73,14 @@ static void test_clamp(void) {
 }
 
 int main(void) {
+    app_choice_t choice = {0};
+    choice = sel_app(choice, 1, 5, false, false);
+    choice = sel_app(choice, 2, 8, true, true);
+    eq("other desktop ignored, minimized window available", choice.wid, 2);
+    choice = sel_app(choice, 3, 2, true, false);
+    choice = sel_app(choice, 4, 6, true, false);
+    choice = sel_app(choice, 5, 4, true, false);
+    eq("most recently focused visible window here", choice.wid, 4);
     test_wrap();
     test_start();
     test_top();

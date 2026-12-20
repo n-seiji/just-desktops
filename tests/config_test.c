@@ -1,5 +1,6 @@
 #include "../src/config.h"
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -268,6 +269,18 @@ int main(void) {
     check("tab esc", 0, NULL, 2);
     check("1 2 3 4 5 6 7 8 9 0 q w", 10, (int[]){0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19, 0x1D}, 2);
     // through a real file: inline comments, case, unknown values, last line wins
+    load_text("r = com.example.old\nR = com.superlogical.rex # shared\nr = bad value\nprefix_missing = new\nprefix_missing = invalid\n");
+    const char *rex = config_app_key(0x0f);
+    if (!rex || strcmp(rex, "com.superlogical.rex") || !config_prefix_new() ||
+        config_app_key(-1) || config_app_key(1234)) {
+        printf("FAIL shared app key and missing action\n");
+        failed++;
+    }
+    load_text("q = com.example.App\n");
+    if (!config_app_key(0x0c) || config_app_key(0x0f) || config_prefix_new()) {
+        printf("FAIL reload resets app keys and defaults to notify\n");
+        failed++;
+    }
     load_text("border = off # note\nswitcher = square # note\nmenubar = icon # note\nmodifier = cmd # note\nkeys = a s # d f\nno_preview = com.x.one # com.x.two\n"
               "com.x.pin = 1 # note\ncom.x.pin = none\ncom.x.pin = 2 # last\n");
     if (config_border()) { printf("FAIL \"border = off # note\": config_border() = 1; want 0\n"); failed++; }

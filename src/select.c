@@ -30,3 +30,9 @@ int sel_row_at(double y, double row_h, int top, int rows) {
     int k = (int)floor(y / row_h);
     return k < 0 || k >= rows ? -1 : top + k;
 }
+
+app_choice_t sel_app(app_choice_t best, uint32_t wid, uint64_t used, bool here, bool minimized) {
+    if (!here) return best;
+    if (best.wid && (best.minimized != minimized ? minimized : best.used >= used)) return best;
+    return (app_choice_t){wid, used, minimized};
+}

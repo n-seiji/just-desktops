@@ -29,6 +29,10 @@
 # The n-th key is Desktop n. Digits and letters, at most 10. Default: 1 2 3 q w e
 # keys = 1 2 3 q w e
 
+# Keep the modifier held after a desktop key and press a letter to focus an app on that desktop.
+# r = com.superlogical.rex
+# prefix_missing = notify  # notify | new
+
 # Pin apps to a desktop: <bundle id> = <desktop number, 1-10>
 # A pin places a window on that desktop when it first appears (an existing window at launch, or one opened in the background); that does not switch to it.
 # A window that is focused when it appears, or focused later, switches to its desktop: opening a link in a pinned Safari takes you to its pin.
