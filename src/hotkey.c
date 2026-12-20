@@ -32,7 +32,7 @@ double hotkey_last_click(void) {
     return ago > 0 && ago < 1e9 ? CFAbsoluteTimeGetCurrent() - ago : 0;
 }
 
-static void apply(key_decision_t d) {
+static void apply(key_decision_t d, const char *bundle) {
     if (d.cancel) dispatch_async(dispatch_get_main_queue(), ^{ switcher_cancel(); });
     int arg = d.arg;
     switch (d.action) {
@@ -55,6 +55,11 @@ static void apply(key_decision_t d) {
                 wm_set_trigger("hotkey");
                 wm_switch(arg);
             }
+        });
+        break;
+    case KEY_ACT_APP:
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (wm_current() == arg) wm_focus_app(bundle);
         });
         break;
     case KEY_ACT_MOVE:
@@ -92,8 +97,9 @@ static CGEventRef on_key(CGEventTapProxy proxy, CGEventType type, CGEventRef ev,
     default:
         return ev;
     }
-    key_decision_t d = keyrules_decide(&st, &e, base, keys, nkeys);
-    apply(d);
+    const char *bundle = st.prefix_ws && e.type == KEYEV_DOWN ? config_app_key(e.key) : NULL;
+    key_decision_t d = keyrules_decide(&st, &e, base, keys, nkeys, bundle != NULL);
+    apply(d, bundle);
     return d.swallow ? NULL : ev;
 }
 

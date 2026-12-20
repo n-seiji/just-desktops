@@ -36,8 +36,13 @@ bool keyrules_is_quick_key(int64_t key, CGEventFlags flags) {
     return is_shortcut(flags) && !leave;
 }
 
-key_decision_t keyrules_decide(key_state_t *s, const key_event_t *e, CGEventFlags base, const int64_t *keys, int nkeys) {
+key_decision_t keyrules_decide(key_state_t *s, const key_event_t *e, CGEventFlags base, const int64_t *keys, int nkeys, bool app_key) {
     key_decision_t d = {0};
+    mods_t mods = keyrules_mods(e->flags, base);
+    if (e->type == KEYEV_TAP_OFF || mods != MODS_BASE) {
+        s->prefix_ws = 0;
+        s->app_repeat = 0;
+    }
     if (e->type != KEYEV_DOWN) {
         if (s->armed && !(e->flags & base)) {
             s->armed = false;
@@ -46,10 +51,24 @@ key_decision_t keyrules_decide(key_state_t *s, const key_event_t *e, CGEventFlag
         return d;
     }
     int64_t key = e->key;
-    // Before any early return, so Cmd-Tab and other apps' shortcuts are seen. Held-down repeats are not calls.
+    if (e->repeat && s->app_repeat && s->app_repeat == key + 1) {
+        d.swallow = true;
+        return d;
+    }
     if (!e->repeat) {
+        int ws = s->prefix_ws;
+        s->prefix_ws = 0;
+        s->app_repeat = 0;
+        if (ws && app_key) {
+            // A transient activation of a parked sibling must not pull us to another desktop.
+            s->last_call_key = s->last_quick_key = 0;
+            s->app_repeat = key + 1;
+            d.swallow = true;
+            d.action = KEY_ACT_APP;
+            d.arg = ws;
+            return d;
+        }
         if (keyrules_is_call_key(key, e->flags)) s->last_call_key = e->now_abs;
-        // Every key replaces the last, so a ⌘W after a shortcut cancels it.
         s->last_quick_key = keyrules_is_quick_key(key, e->flags) ? e->now_abs : 0;
     }
     if (s->armed && key == KEY_ESC) {
@@ -58,7 +77,6 @@ key_decision_t keyrules_decide(key_state_t *s, const key_event_t *e, CGEventFlag
         return d;
     }
 
-    mods_t mods = keyrules_mods(e->flags, base);
     if (mods == MODS_OTHER) return d;
     bool alt = mods == MODS_BASE;
 
@@ -80,6 +98,7 @@ key_decision_t keyrules_decide(key_state_t *s, const key_event_t *e, CGEventFlag
         s->armed = false;
         d.action = alt ? KEY_ACT_SWITCH : KEY_ACT_MOVE;
         d.arg = i + 1;
+        if (alt) s->prefix_ws = d.arg;
         return d;
     }
     if (alt && (key == KEY_LBRACKET || key == KEY_RBRACKET)) {

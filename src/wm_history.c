@@ -10,11 +10,18 @@ static double hold_until; // until then, only the window wm_history went to is r
 static bool hold_switcher; // ⌥Tab is stepping through windows: they are not recorded
 static unsigned history_gen;
 
+static void remember_use(uint32_t wid) {
+    static uint64_t serial;
+    win_t *w = wm_find_win(wid);
+    if (w) w->used = ++serial;
+}
+
 // The focused window is on this desktop: remember it, and put it in the history unless a ⌥[ or ⌥Tab is under way.
 void wm_history_visit(uint32_t wid) {
     if (hold_switcher) return;
     bool target = hist.at >= 0 && wid == hist.wid[hist.at];
     if (target || CFAbsoluteTimeGetCurrent() >= hold_until) {
+        remember_use(wid);
         hold_until = 0;
         hist_visit(&hist, wid);
     }
@@ -31,6 +38,7 @@ void wm_history_release(uint32_t wid) {
     }
     // Asking macOS now may still name an earlier Tab's window, so record the one we focused. A late notice
     // of an earlier window stays unrecorded until wid's own notice (or the settle time) ends the hold.
+    remember_use(wid);
     hist_visit(&hist, wid);
     hold_until = CFAbsoluteTimeGetCurrent() + WM_SETTLE_S;
 }

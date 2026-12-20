@@ -16,6 +16,7 @@ void wm_displays_changed(void); // displays were added, removed or moved: parked
 void wm_dismiss_every(void); // the frontmost `none` app is hidden alone and focus returns to the current desktop
 void wm_move_focused(int ws);
 int wm_current(void);
+void wm_focus_app(const char *bundle);
 void wm_focus_wid(uint32_t wid);
 void wm_history(int dir); // -1 back, +1 forward through the focus history, across desktops
 void wm_history_hold(void); // windows focused by ⌥Tab are not recorded until wm_history_release

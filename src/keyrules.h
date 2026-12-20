@@ -50,17 +50,19 @@ typedef struct {
     uint64_t last_step_ns;
     double last_call_key;  // see keyrules_is_call_key
     double last_quick_key; // see keyrules_is_quick_key; 0 when the last key press was not one
+    int prefix_ws;
+    int64_t app_repeat; // consumed keycode plus one (A is zero)
 } key_state_t;
 
-typedef enum { KEY_ACT_NONE, KEY_ACT_COMMIT, KEY_ACT_STEP, KEY_ACT_SWITCH, KEY_ACT_MOVE, KEY_ACT_HISTORY } key_action_t;
+typedef enum { KEY_ACT_NONE, KEY_ACT_COMMIT, KEY_ACT_STEP, KEY_ACT_SWITCH, KEY_ACT_MOVE, KEY_ACT_HISTORY, KEY_ACT_APP } key_action_t;
 
 typedef struct {
     bool swallow;
     bool cancel;       // close the switcher; runs before the action
     key_action_t action;
-    int arg;           // direction (+1, -1) for STEP and HISTORY, desktop number (1-based) for SWITCH and MOVE
+    int arg;           // direction (+1, -1) for STEP and HISTORY, desktop number (1-based) for SWITCH, MOVE and APP
 } key_decision_t;
 
 // Decides one event and updates *s. keys[0..nkeys) are the desktop keys, the first one is desktop 1; they are
 // tried before the bracket keys.
-key_decision_t keyrules_decide(key_state_t *s, const key_event_t *e, CGEventFlags base, const int64_t *keys, int nkeys);
+key_decision_t keyrules_decide(key_state_t *s, const key_event_t *e, CGEventFlags base, const int64_t *keys, int nkeys, bool app_key);

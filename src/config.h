@@ -14,6 +14,8 @@ bool config_border(void);
 sw_style_t config_switcher_style(void); // off: ⌥Tab cycles instantly with no panel
 menubar_mode_t config_menubar(void); // strip: window glyphs; icon: only the app glyph; off: no item
 CGEventFlags config_modifier(void); // base modifier flag of every hotkey: option (default), command or control
+const char *config_app_key(int64_t key);
+bool config_prefix_new(void);
 int config_workspaces(void); // number of desktops: how many keys are bound
 int config_key(int i);       // virtual keycode of desktop i + 1
 char config_key_char(int i); // that key as an uppercase character

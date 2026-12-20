@@ -10,6 +10,7 @@ typedef struct {
     pid_t pid; // set by track only
     uint32_t wid; // set by track only
     int ws; // set by track; wm_move_focused (wm_focus.c) changes it
+    uint64_t used; // wm_history.c: the back stack drops entries after ten windows
     CGPoint saved;
     CGRect home;
     CGDirectDisplayID display;

@@ -57,7 +57,7 @@ static const int64_t DESK[] = {kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_Q, k
 static const int64_t WITH_BRACKET[] = {kVK_ANSI_1, kVK_ANSI_LeftBracket};
 
 // ST(armed, step_pending, last_step in ms, last_call_key, last_quick_key)
-#define ST(a, p, ms, call, quick) ((key_state_t){a, p, (ms) * MS, call, quick})
+#define ST(a, p, ms, call, quick) ((key_state_t){a, p, (ms) * MS, call, quick, 0, 0})
 #define DOWN(k, f) ((key_event_t){KEYEV_DOWN, k, false, f, NOW, 1000 * MS})
 #define REP(k, f) ((key_event_t){KEYEV_DOWN, k, true, f, NOW, 1000 * MS})
 #define REP_AT(k, f, ms) ((key_event_t){KEYEV_DOWN, k, true, f, NOW, (ms) * MS})
@@ -73,7 +73,7 @@ static void decide(const row_t *r) {
     key_state_t s = r->in;
     const int64_t *keys = r->keys ? r->keys : DESK;
     int nkeys = r->keys ? r->nkeys : 6;
-    key_decision_t got = keyrules_decide(&s, &r->ev, r->base ? r->base : ALT, keys, nkeys);
+    key_decision_t got = keyrules_decide(&s, &r->ev, r->base ? r->base : ALT, keys, nkeys, false);
     const key_decision_t *w = &r->want;
     const key_state_t *o = &r->out;
     if (got.swallow != w->swallow || got.cancel != w->cancel || (int)got.action != (int)w->action || got.arg != w->arg) {
@@ -185,7 +185,39 @@ static void decide_all(void) {
     for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) decide(&rows[i]);
 }
 
+static key_decision_t press(key_state_t *s, key_event_t e) {
+    return keyrules_decide(s, &e, ALT, DESK, 6, e.key == kVK_ANSI_R || e.key == kVK_ANSI_Q);
+}
+
+static void app_keys(void) {
+    key_state_t s = {0};
+    key_event_t r = DOWN(kVK_ANSI_R, ALT);
+    if (press(&s, r).swallow) failed++;
+    for (int ws = 1; ws <= 2; ws++) {
+        key_decision_t desk = press(&s, DOWN(DESK[ws - 1], ALT));
+        key_decision_t app = press(&s, r);
+        key_decision_t held = press(&s, REP(kVK_ANSI_R, ALT));
+        if (desk.action != KEY_ACT_SWITCH || desk.arg != ws || app.action != KEY_ACT_APP ||
+            !app.swallow || app.arg != ws || s.last_call_key || s.last_quick_key || !held.swallow || held.action != KEY_ACT_NONE ||
+            press(&s, r).swallow) {
+            printf("FAIL shared app key on desktop %d\n", ws);
+            failed++;
+        }
+    }
+    press(&s, DOWN(kVK_ANSI_1, ALT));
+    press(&s, FLAGS_EV(0));
+    if (press(&s, r).swallow) failed++;
+    press(&s, DOWN(kVK_ANSI_1, ALT));
+    press(&s, DOWN(kVK_ANSI_X, ALT));
+    if (press(&s, r).swallow) failed++;
+    press(&s, DOWN(kVK_ANSI_1, ALT | SHIFT));
+    if (press(&s, r).swallow) failed++;
+    if (press(&s, DOWN(kVK_ANSI_Q, ALT)).action != KEY_ACT_SWITCH ||
+        press(&s, DOWN(kVK_ANSI_Q, ALT)).action != KEY_ACT_APP) failed++;
+}
+
 int main(void) {
+    app_keys();
     mods("alt", ALT, ALT, MODS_BASE);
     mods("alt+shift", ALT | SHIFT, ALT, MODS_BASE_SHIFT);
     mods("nothing", 0, ALT, MODS_OTHER);

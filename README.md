@@ -137,6 +137,8 @@ File: `~/.config/just-desktops/config`. See [config.example](config.example).
 | `switcher` | `list`, `square`, `off` | `list` | Tab switcher style. `on` means `list` |
 | `menubar` | `on` (or `strip`), `icon`, `off` | `off` (app: `on`) | Menu bar item: one glyph per window, or only a small app icon. The app always has an item, so `off` means `icon` there |
 | `keys` | up to 10 digits or letters | `1 2 3 q w e` | The n-th key is Desktop n |
+| Single letter | bundle id | — | With `r = com.superlogical.rex`, hold ⌥ and press `1` then `r` to focus Rex on Desktop 1. The letter works on every desktop. |
+| `prefix_missing` | `notify`, `new` | `notify` | Show a notice or [try to open a new window](docs/workspaces.md#app-keys) when no window matches. |
 | `modifier` | `opt`, `cmd`, `ctrl` | `opt` | Base modifier of every hotkey. See [modifier](docs/workspaces.md#modifier) |
 | `no_preview` | bundle ids | — | Apps the square switcher never screenshots. Repeatable |
 | `<bundle id>` | `<n>`, `none` | — | Pin an app to Desktop n. `none` puts the app on every desktop and hides it when you switch desktops |
@@ -187,7 +189,6 @@ Needs the Xcode Command Line Tools and [mise](https://mise.jdx.dev). Use `mise r
 - Multiple displays are lightly tested. Where windows are parked and how displays share desktops: [Workspaces](docs/workspaces.md#desktops-and-keys).
 - SkyLight is a private Apple API, so a macOS update can break the border.
 - After a crash, windows parked in a corner return at the next launch. Minimized windows stay minimized ([Workspaces](docs/workspaces.md#desktops-and-keys)).
-- Only the desktop keys and the base modifier are configurable.
 
 ## License
 

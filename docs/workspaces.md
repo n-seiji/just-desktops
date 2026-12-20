@@ -4,9 +4,17 @@ just-desktops keeps its own desktops. Windows of inactive desktops are parked on
 
 ## Desktops and keys
 
-- The desktop keys are set with `keys` in the config: digits and letters, at most 10. The n-th key is Desktop n. Other keys pass through untouched.
+- The desktop keys are set with `keys` in the config: digits and letters, at most 10. The n-th key is Desktop n.
 - On exit, every parked window is moved back, and each window's desktop is saved for the next start: windows return to their desktops after a restart, or a quit followed by a launch within a minute. After a crash, windows in a corner come back on the current desktop at the next launch. Minimized windows stay minimized.
 - All displays share one set of desktops. Each window stays on the display that contains the largest part of it. The app uses a bottom corner where the window cannot overlap another display. If neither corner is free, it temporarily minimizes the window, which can appear in the Dock. Windows you minimized yourself stay minimized.
+
+## App keys
+
+Set `r = com.superlogical.rex` and restart. Hold ⌥, press a desktop key, then press R without releasing ⌥. The first key switches immediately, even if you never press a letter. On the second press an assigned letter takes priority over a desktop key. Releasing the modifier or pressing another key ends the sequence.
+
+The most recently focused matching window on that desktop wins. If all matches are minimized, the most recent one is restored. Windows on other desktops stay there.
+
+With `prefix_missing = notify` (default), a brief message appears if no window matches. With `new`, just-desktops launches the app if needed, or asks a running app for **File → New Window** (English or Japanese). An app decides what opens at launch. If the menu command is unavailable or the app is pinned elsewhere, a message appears instead.
 
 ## History
 

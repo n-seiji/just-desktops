@@ -137,6 +137,8 @@ mise でアップグレードすると、バイナリのパスが変わります
 | `switcher` | `list`、`square`、`off` | `list` | Tab スイッチャーの表示。`on` は `list` と同じ |
 | `menubar` | `on`（または `strip`）、`icon`、`off` | `off`（アプリ版は `on`） | メニューバーの項目。ウィンドウごとのアイコンか、小さなアプリアイコンだけか。アプリ版は常に項目を出すので、`off` は `icon` と同じ |
 | `keys` | 数字か英字を 10 個まで | `1 2 3 q w e` | n 番目のキーがデスクトップ n |
+| 英字1文字 | bundle id | — | 例として `r = com.superlogical.rex` を設定し、⌥を押したまま `1` → `r` でデスクトップ1のRexにフォーカス。全デスクトップ共通 |
+| `prefix_missing` | `notify`、`new` | `notify` | 対象がなければ通知するか、[新規ウインドウを開く](docs/workspaces.md#app-keys) |
 | `modifier` | `opt`、`cmd`、`ctrl` | `opt` | すべてのホットキーの基本の修飾キー。[modifier](docs/workspaces.md#modifier) を参照 |
 | `no_preview` | bundle id | — | square スイッチャーで画面を撮らないアプリ。複数行書ける |
 | `<bundle id>` | `<n>`、`none` | — | アプリをデスクトップ n に固定する。`none` はすべてのデスクトップに属させ、デスクトップを切り替えるとアプリを隠す |
@@ -187,7 +189,6 @@ Xcode Command Line Tools と [mise](https://mise.jdx.dev) が必要です。`mis
 - 複数ディスプレイでの動作確認は十分ではありません。ウィンドウの退避先と、ディスプレイ間でのデスクトップの共有については、[Workspaces](docs/workspaces.md#desktops-and-keys)（英語）を見てください。
 - SkyLight は Apple の非公開 API です。macOS の更新で、枠が動かなくなることがあります。
 - クラッシュしたときは、画面の隅に退避したウィンドウは次の起動時に戻ります。最小化したウィンドウはそのまま残ります（[Workspaces](docs/workspaces.md#desktops-and-keys)、英語）。
-- 設定できるキーは、デスクトップのキーと基本の修飾キーだけです。
 
 ## ライセンス
 

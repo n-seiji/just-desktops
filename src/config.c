@@ -46,6 +46,16 @@ static const char *const secret_apps[] = {
 // ANSI virtual keycode -> character; a space marks a keycode that is not bindable.
 static const char layout[] = "asdfhgzxcv bqweryt123465 97 80 ou ip lj k    nm";
 
+static char app_keys[sizeof layout - 1][sizeof assigns->id];
+static bool prefix_new;
+
+const char *config_app_key(int64_t key) {
+    if (key < 0 || key >= (int64_t)sizeof layout - 1 || !app_keys[key][0]) return NULL;
+    return app_keys[key];
+}
+
+bool config_prefix_new(void) { return prefix_new; }
+
 static char *trim(char *s) {
     while (isspace((unsigned char)*s)) s++;
     char *e = s + strlen(s);
@@ -115,6 +125,8 @@ static void warn_value(const char *k, const char *v) { fprintf(stderr, "just-des
 
 // Back to the defaults, so that every load reads the file alone.
 static void reset(void) {
+    memset(app_keys, 0, sizeof app_keys);
+    prefix_new = false;
     free(assigns);
     assigns = NULL;
     nassigns = 0;
@@ -153,6 +165,22 @@ void config_load(void) {
         *eq = 0;
         char *k = trim(s), *v = trim(eq + 1);
 
+        if (!strcmp(k, "prefix_missing")) {
+            if (!strcasecmp(v, "new")) prefix_new = true;
+            else if (!strcasecmp(v, "notify")) prefix_new = false;
+            else warn_value(k, v);
+            continue;
+        }
+        if (k[0] && !k[1] && isalpha((unsigned char)k[0])) {
+            const char *slot = strchr(layout, tolower((unsigned char)k[0]));
+            size_t len = strlen(v);
+            if (!slot || len >= sizeof app_keys[0] || !strchr(v, '.') || v[0] == '.' ||
+                v[len - 1] == '.' || strstr(v, "..") ||
+                strspn(v, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != len)
+                warn_value(k, v);
+            else memcpy(app_keys[slot - layout], v, len + 1);
+            continue;
+        }
         if (!strcmp(k, "border")) {
             if (!config_parse_bool(v, &border)) warn_value(k, v);
             continue;
